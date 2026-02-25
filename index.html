@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="el">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AI LLM Notebook — GDPR Ready</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --accent:#06b6d4; --muted:#94a3b8; --glass: rgba(255,255,255,0.03);
+      --radius:10px; font-family:Inter, Roboto, Arial, sans-serif;
+    }
+    body{margin:0;background:linear-gradient(180deg,#071025 0%, #071827 100%);color:#e6eef6;}
+    header{display:flex;align-items:center;justify-content:space-between;padding:18px 24px;background:linear-gradient(90deg, rgba(255,255,255,0.02), transparent);backdrop-filter: blur(6px);}
+    header h1{font-size:18px;margin:0}
+    .container{display:grid;grid-template-columns:360px 1fr;gap:18px;padding:20px;max-width:1200px;margin:18px auto;}
+    .panel{background:var(--card);padding:16px;border-radius:var(--radius);box-shadow:0 6px 18px rgba(2,6,23,0.6);}
+    .sidebar .section{margin-bottom:14px}
+    label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+    input[type="text"], textarea, select{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit;resize:vertical}
+    textarea{min-height:120px}
+    button{background:var(--accent);border:none;color:#042027;padding:10px 12px;border-radius:8px;cursor:pointer;font-weight:600}
+    .muted{color:var(--muted);font-size:13px}
+    .notebook{display:flex;flex-direction:column;gap:12px}
+    .cell{background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,0.02)}
+    .cell .meta{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+    .controls{display:flex;gap:8px}
+    .small{padding:6px 8px;font-size:13px;border-radius:6px}
+    .consent-banner{position:fixed;left:18px;right:18px;bottom:18px;background:#071827;padding:14px;border-radius:12px;border:1px solid rgba(255,255,255,0.04);display:flex;align-items:center;gap:12px;box-shadow:0 10px 30px rgba(2,6,23,0.6)}
+    .consent-banner p{margin:0;color:var(--muted);font-size:14px}
+    .consent-actions{margin-left:auto;display:flex;gap:8px}
+    .toggle{display:inline-flex;align-items:center;gap:8px}
+    .switch{width:44px;height:24px;background:rgba(255,255,255,0.06);border-radius:999px;position:relative;cursor:pointer}
+    .knob{position:absolute;top:3px;left:3px;width:18px;height:18px;background:white;border-radius:50%;transition:all .18s}
+    .switch.on{background:linear-gradient(90deg,var(--accent),#7dd3fc)}
+    .switch.on .knob{left:23px;background:#042027}
+    footer{padding:12px 24px;color:var(--muted);font-size:13px;text-align:center}
+    .privacy-modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(2,6,23,0.6);z-index:60}
+    .privacy-modal .modal{width:720px;max-width:94%;background:var(--card);padding:18px;border-radius:12px}
+    .row{display:flex;gap:8px;align-items:center}
+    .danger{background:#ff4d6d;color:white}
+    .success{background:#10b981;color:white}
+    .info{background:#3b82f6;color:white}
+    .small-muted{font-size:12px;color:var(--muted)}
+    .hidden{display:none}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AI LLM Notebook</h1>
+    <div class="row">
+      <div class="small-muted" id="consentStatus">Κατάσταση Συγκατάθεσης: <strong id="consentLabel">Απροσδιόριστο</strong></div>
+      <button class="small" id="openPrivacy">Ρυθμίσεις GDPR</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <aside class="panel sidebar">
+      <div class="section">
+        <h3 style="margin:0 0 8px 0">Ρυθμίσεις Απορρήτου</h3>
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <div class="small-muted">Συλλογή δεδομένων</div>
+            <div class="muted" style="margin-top:6px">Ενεργοποιήστε ή απενεργοποιήστε την αποθήκευση συνομιλιών.</div>
+          </div>
+          <div class="toggle">
+            <div id="persistSwitch" class="switch on" role="switch" aria-checked="true"><div class="knob"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
+        <label for="retention">Διάρκεια διατήρησης δεδομένων</label>
+        <select id="retention">
+          <option value="30">30 ημέρες</option>
+          <option value="90" selected>90 ημέρες</option>
+          <option value="365">1 έτος</option>
+          <option value="0">Μηδενική (άμεση διαγραφή)</option>
+        </select>
+        <div class="small-muted" style="margin-top:8px">Η επιλογή καθορίζει πόσο καιρό διατηρούνται οι συνομιλίες στον server.</div>
+      </div>
+
+      <div class="section">
+        <button id="exportData" class="small success">Εξαγωγή Δεδομένων (JSON)</button>
+        <button id="deleteData" class="small danger" style="margin-left:8px">Διαγραφή Δεδομένων</button>
+        <div class="small-muted" style="margin-top:8px">Μπορείτε να εξάγετε ή να ζητήσετε διαγραφή των προσωπικών σας δεδομένων.</div>
+      </div>
+
+      <div class="section">
+        <h4 style="margin:0 0 8px 0">Ανωνυμοποίηση</h4>
+        <div class="row" style="justify-content:space-between">
+          <div class="small-muted">Αφαίρεση προσωπικών αναγνωριστικών πριν αποστολή στο LLM</div>
+          <div class="toggle"><div id="anonSwitch" class="switch" role="switch" aria-checked="false"><div class="knob"></div></div></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <h4 style="margin:0 0 8px 0">Καταγραφή Σφαλμάτων</h4>
+        <div class="row" style="justify-content:space-between">
+          <div class="small-muted">Αποστολή anonymized logs για debugging</div>
+          <div class="toggle"><div id="logsSwitch" class="switch on" role="switch" aria-checked="true"><div class="knob"></div></div></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="small-muted">Σύνδεσμοι</div>
+        <div style="margin-top:8px">
+          <a href="#" id="privacyLink" style="color:var(--accent);text-decoration:none">Πολιτική Απορρήτου</a>
+          <div class="small-muted" style="margin-top:6px">Επικοινωνία: data-protection@example.com</div>
+        </div>
+      </div>
+    </aside>
+
+    <section class="panel notebook" aria-live="polite">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <h2 style="margin:0">Σημειωματάριο</h2>
+        <div class="muted">Προσοχή: οι επιλογές απορρήτου επηρεάζουν την αποθήκευση και επεξεργασία.</div>
+      </div>
+
+      <div class="cell" id="inputCell">
+        <div class="meta">
+          <div><strong>Ερώτηση</strong> <span class="small-muted">— γράψε την ερώτηση προς το LLM</span></div>
+          <div class="controls">
+            <button id="sendBtn" class="small">Αποστολή</button>
+            <button id="clearBtn" class="small">Καθαρισμός</button>
+          </div>
+        </div>
+        <textarea id="prompt" placeholder="Πληκτρολόγησε εδώ..." aria-label="Prompt"></textarea>
+      </div>
+
+      <div id="responses"></div>
+
+      <div class="cell" id="systemInfo">
+        <div class="meta"><div><strong>Σύστημα</strong></div></div>
+        <div class="small-muted">Τοπική κατάσταση: <span id="localState">Φορτώθηκε</span></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>© <span id="year"></span> AI LLM Notebook — Σχεδιασμένο με GDPR επιλογές</footer>
+
+  <!-- Consent banner -->
+  <div class="consent-banner" id="consentBanner" role="dialog" aria-live="assertive">
+    <div>
+      <strong>Χρήση δεδομένων και cookies</strong>
+      <p>Αυτό το notebook χρησιμοποιεί δεδομένα συνομιλιών για βελτίωση υπηρεσιών. Επιλέξτε τις προτιμήσεις σας.</p>
+    </div>
+    <div class="consent-actions">
+      <button id="rejectAll" class="small">Απόρριψη</button>
+      <button id="manage" class="small">Ρυθμίσεις</button>
+      <button id="acceptAll" class="small success">Αποδοχή</button>
+    </div>
+  </div>
+
+  <!-- Privacy modal -->
+  <div class="privacy-modal" id="privacyModal" role="dialog" aria-modal="true">
+    <div class="modal panel">
+      <h3>Ρυθμίσεις GDPR</h3>
+      <p class="small-muted">Εδώ μπορείς να διαχειριστείς τη συγκατάθεσή σου, να εξάγεις δεδομένα ή να ζητήσεις διαγραφή.</p>
+
+      <div style="margin-top:12px">
+        <label>Συγκατάθεση επεξεργασίας</label>
+        <div class="row" style="justify-content:space-between">
+          <div class="small-muted">Συγκατάθεση για αποθήκευση και χρήση συνομιλιών</div>
+          <div class="toggle"><div id="consentSwitch" class="switch on" role="switch" aria-checked="true"><div class="knob"></div></div></div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
+        <button id="closePrivacy" class="small">Κλείσιμο</button>
+        <button id="savePrivacy" class="small info">Αποθήκευση</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- Βασική τοπική "state" διαχείριση (μπορεί να αντικατασταθεί από server calls) ---
+    const state = {
+      consent: null, // 'accepted' | 'rejected' | null
+      persist: true,
+      anon: false,
+      logs: true,
+      retentionDays: 90,
+      conversations: [] // local cache of conversation objects {id, prompt, response, ts}
+    };
+
+    // Helpers
+    const $ = id => document.getElementById(id);
+    const saveLocal = () => localStorage.setItem('ai_notebook_state', JSON.stringify(state));
+    const loadLocal = () => {
+      try {
+        const s = JSON.parse(localStorage.getItem('ai_notebook_state'));
+        if(s) Object.assign(state, s);
+      } catch(e){}
+    };
+
+    // Initialize UI
+    loadLocal();
+    $('year').textContent = new Date().getFullYear();
+    $('retention').value = state.retentionDays;
+    const updateConsentLabel = () => {
+      $('consentLabel').textContent = state.consent ? (state.consent === 'accepted' ? 'Αποδεκτή' : 'Απορριφθείσα') : 'Απροσδιόριστη';
+    };
+    updateConsentLabel();
+
+    // Switch toggles
+    function wireSwitch(id, key){
+      const el = $(id);
+      const set = (v) => {
+        if(v) el.classList.add('on'); else el.classList.remove('on');
+        el.setAttribute('aria-checked', v ? 'true' : 'false');
+      };
+      // initial
+      set(state[key]);
+      el.addEventListener('click', () => {
+        state[key] = !state[key];
+        set(state[key]);
+        saveLocal();
+      });
+    }
+    wireSwitch('persistSwitch','persist');
+    wireSwitch('anonSwitch','anon');
+    wireSwitch('logsSwitch','logs');
+    wireSwitch('consentSwitch','consent'); // consent will be boolean here; map later
+
+    // Consent banner actions
+    $('acceptAll').addEventListener('click', () => {
+      state.consent = 'accepted';
+      saveLocal();
+      updateConsentLabel();
+      $('consentBanner').style.display = 'none';
+      // In production: send consent to server: /api/consent {consent: 'accepted', ts: ...}
+    });
+    $('rejectAll').addEventListener('click', () => {
+      state.consent = 'rejected';
+      state.persist = false;
+      saveLocal();
+      updateConsentLabel();
+      $('consentBanner').style.display = 'none';
+    });
+    $('manage').addEventListener('click', () => {
+      $('privacyModal').style.display = 'flex';
+    });
+
+    // Privacy modal
+    $('openPrivacy').addEventListener('click', ()=> $('privacyModal').style.display = 'flex');
+    $('closePrivacy').addEventListener('click', ()=> $('privacyModal').style.display = 'none');
+    $('savePrivacy').addEventListener('click', ()=>{
+      // Map consentSwitch boolean to accepted/rejected
+      const cs = $('consentSwitch').getAttribute('aria-checked') === 'true';
+      state.consent = cs ? 'accepted' : 'rejected';
+      saveLocal();
+      updateConsentLabel();
+      $('privacyModal').style.display = 'none';
+    });
+
+    // Retention change
+    $('retention').addEventListener('change', (e)=>{
+      state.retentionDays = Number(e.target.value);
+      saveLocal();
+    });
+
+    // Export / Delete
+    $('exportData').addEventListener('click', ()=>{
+      // Export conversations (respect anon setting)
+      const exportData = state.conversations.map(c => {
+        if(state.anon){
+          return {id: c.id, prompt: '[ANONYMIZED]', response: c.response, ts: c.ts};
+        }
+        return c;
+      });
+      const blob = new Blob([JSON.stringify({exportedAt:new Date().toISOString(), data: exportData}, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'ai_notebook_export.json'; document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    $('deleteData').addEventListener('click', ()=>{
+      if(!confirm('Επιβεβαίωση: Θέλετε να διαγράψετε όλα τα τοπικά δεδομένα; Αυτή η ενέργεια δεν μπορεί να αναιρεθεί.')) return;
+      state.conversations = [];
+      saveLocal();
+      renderResponses();
+      // In production: send delete request to server: /api/delete-user-data
+      alert('Τοπικά δεδομένα διαγράφηκαν.');
+    });
+
+    // Notebook actions
+    $('sendBtn').addEventListener('click', async ()=>{
+      const prompt = $('prompt').value.trim();
+      if(!prompt) return alert('Πληκτρολογήστε μια ερώτηση.');
+      // Create conversation object
+      const id = 'c_' + Date.now();
+      const conv = {id, prompt, response: '...επεξεργασία...', ts: new Date().toISOString()};
+      state.conversations.push(conv);
+      if(!state.persist) {
+        // If persist disabled, keep only in-memory (we still push to state.conversations but won't sync to server)
+      } else {
+        // Optionally: send to server for storage
+        // fetch('/api/conversations', {method:'POST', body: JSON.stringify({prompt, anon: state.anon})})
+      }
+      saveLocal();
+      renderResponses();
+
+      // Simulate LLM call (replace with real API call)
+      try {
+        const userPayload = state.anon ? anonymize(prompt) : prompt;
+        const responseText = await fakeLLM(userPayload);
+        conv.response = responseText;
+        saveLocal();
+        renderResponses();
+        // Optionally send logs if enabled
+        if(state.logs){
+          // send anonymized logs to server for debugging
+          // fetch('/api/logs', {method:'POST', body: JSON.stringify({id:conv.id, prompt: state.anon ? '[ANON]' : prompt, response: responseText})})
+        }
+      } catch(e){
+        conv.response = 'Σφάλμα κατά την επεξεργασία.';
+        saveLocal();
+        renderResponses();
+      }
+    });
+
+    $('clearBtn').addEventListener('click', ()=> $('prompt').value = '');
+
+    // Render responses
+    function renderResponses(){
+      const container = $('responses');
+      container.innerHTML = '';
+      state.conversations.slice().reverse().forEach(c => {
+        const el = document.createElement('div');
+        el.className = 'cell';
+        el.innerHTML = `
+          <div class="meta"><div><strong>Ερώτηση</strong> <span class="small-muted">— ${new Date(c.ts).toLocaleString()}</span></div>
+            <div class="controls">
+              <button class="small" data-id="${c.id}" onclick="copyPrompt('${c.id}')">Αντιγραφή</button>
+              <button class="small" data-id="${c.id}" onclick="deleteConv('${c.id}')">Διαγραφή</button>
+            </div>
+          </div>
+          <div style="margin-bottom:8px"><em>${escapeHtml(c.prompt)}</em></div>
+          <div><strong>Απάντηση</strong><div style="margin-top:6px">${escapeHtml(c.response)}</div></div>
+        `;
+        container.appendChild(el);
+      });
+    }
+
+    // Utilities
+    function escapeHtml(s){ return String(s).replace(/[&<>"']/g, (m)=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[m]); }
+    function anonymize(text){
+      // Very simple anonymization placeholder: remove emails and phone-like patterns
+      return text.replace(/[a-zA-Z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi, '[EMAIL]').replace(/\+?\d[\d\-\s]{6,}\d/g, '[PHONE]');
+    }
+
+    // Fake LLM (simulate latency)
+    function fakeLLM(prompt){
+      return new Promise((res)=> setTimeout(()=> res('Αυτή είναι μια προσομοιωμένη απάντηση για: ' + prompt.slice(0,120)), 900));
+    }
+
+    // Per-conversation actions (exposed to inline onclick)
+    window.copyPrompt = function(id){
+      const c = state.conversations.find(x=>x.id===id);
+      if(!c) return;
+      navigator.clipboard?.writeText(c.prompt).then(()=> alert('Ερώτηση αντιγράφηκε στο πρόχειρο.'));
+    };
+    window.deleteConv = function(id){
+      if(!confirm('Διαγραφή συνομιλίας;')) return;
+      const idx = state.conversations.findIndex(x=>x.id===id);
+      if(idx>=0) state.conversations.splice(idx,1);
+      saveLocal();
+      renderResponses();
+    };
+
+    // Map consentSwitch boolean to accepted/rejected on save
+    // (consentSwitch wired earlier; ensure mapping)
+    (function finalizeInit(){
+      // If consent not set, show banner
+      if(!state.consent) $('consentBanner').style.display = 'flex'; else $('consentBanner').style.display = 'none';
+      // Map boolean switch to consent string for modal switch
+      const cs = $('consentSwitch');
+      if(cs){
+        const isAccepted = state.consent === 'accepted';
+        if(isAccepted) cs.classList.add('on'); else cs.classList.remove('on');
+        cs.setAttribute('aria-checked', isAccepted ? 'true' : 'false');
+        cs.addEventListener('click', ()=>{
+          const now = cs.getAttribute('aria-checked') === 'true';
+          cs.setAttribute('aria-checked', (!now).toString());
+          if(!now) cs.classList.add('on'); else cs.classList.remove('on');
+        });
+      }
+      // Render existing conversations
+      renderResponses();
+    })();
+
+    // Periodic retention enforcement (simple client-side example)
+    setInterval(()=> {
+      if(!state.conversations.length) return;
+      if(state.retentionDays === 0) {
+        state.conversations = [];
+        saveLocal();
+        renderResponses();
+        return;
+      }
+      const cutoff = Date.now() - state.retentionDays * 24 * 3600 * 1000;
+      const before = state.conversations.length;
+      state.conversations = state.conversations.filter(c => new Date(c.ts).getTime() >= cutoff);
+      if(state.conversations.length !== before) { saveLocal(); renderResponses(); }
+    }, 60_000);
+
+    // Expose state for debugging (remove in production)
+    window._aiNotebookState = state;
+  </script>
+</body>
+</html>
